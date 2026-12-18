@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ek Minute</title>
+<style>
+  :root { --ink:#1c1b1a; --muted:#6b6660; --line:#e4dfd8; --bg:#faf8f5; --card:#fff;
+          --scam:#b3261e; --suspicious:#a15c00; --fine:#1b6e3c; --cant_tell:#4a5568; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font: 18px/1.55 system-ui, "Noto Sans Devanagari", "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 30px; margin: 0 0 2px; }
+  .tag { color: var(--muted); margin: 0 0 22px; }
+  label { font-weight: 600; display:block; margin: 14px 0 6px; }
+  textarea, input { width:100%; padding: 12px; font: inherit; border:1px solid var(--line);
+                    border-radius: 10px; background: var(--card); }
+  textarea { min-height: 150px; resize: vertical; }
+  button { margin-top: 16px; width:100%; padding: 14px; font: inherit; font-weight: 700;
+           color:#fff; background: var(--ink); border:0; border-radius: 10px; cursor:pointer; }
+  button:disabled { opacity:.55; cursor: wait; }
+  .samples { margin-top: 10px; font-size: 15px; color: var(--muted); }
+  .samples a { color: inherit; margin-right: 12px; }
+  #result { margin-top: 26px; background: var(--card); border:1px solid var(--line);
+            border-left: 8px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  #result[data-level=scam] { border-left-color: var(--scam); }
+  #result[data-level=suspicious] { border-left-color: var(--suspicious); }
+  #result[data-level=fine] { border-left-color: var(--fine); }
+  #result[data-level=cant_tell] { border-left-color: var(--cant_tell); }
+  .level { font-size: 28px; font-weight: 800; margin: 0; }
+  .level small { font-size: 16px; font-weight: 500; color: var(--muted); margin-left: 8px; }
+  ul { padding-left: 20px; margin: 12px 0; }
+  li { margin-bottom: 10px; }
+  .en { display:block; color: var(--muted); font-size: 15px; }
+  .quote { display:block; font-size: 14px; color: var(--muted); font-style: italic; }
+  .advice { font-weight: 700; margin: 14px 0 4px; }
+  audio { width:100%; margin-top: 12px; }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 12px; }
+  .note { font-size: 14px; color: var(--muted); margin-top: 26px; }
+  [hidden] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ek Minute</h1>
+  <p class="tag">पैसे भेजने से पहले पूछ लीजिए · Check before you pay</p>
+
+  <label for="text">मैसेज यहाँ चिपकाइए · Paste the message</label>
+  <textarea id="text" placeholder="जो मैसेज या कॉल की बात आपको अजीब लगी, वह यहाँ लिखिए…"></textarea>
+
+  <label for="sender">भेजने वाले का नंबर (ज़रूरी नहीं) · Sender's number (optional)</label>
+  <input id="sender" inputmode="tel" placeholder="+91…">
+
+  <button id="go">जाँचिए · Check</button>
+  <div class="samples">Try a sample:
+    <a href="#" data-sample="0">fake police call</a>
+    <a href="#" data-sample="1">KYC link</a>
+    <a href="#" data-sample="2">real bank alert</a>
+  </div>
+
+  <section id="result" hidden aria-live="polite">
+    <p class="level"><span id="label-hi"></span><small id="label-en"></small></p>
+    <ul id="reasons"></ul>
+    <p id="truth"></p>
+    <p class="advice" id="advice-hi"></p>
+    <span class="en" id="advice-en"></span>
+    <audio id="audio" controls hidden></audio>
+    <p class="meta" id="meta"></p>
+  </section>
+
+  <p class="note">Ek Minute only advises. It never blocks a call or touches money.
+  Codes, card and account numbers are masked before the message is checked or stored.</p>
+</main>
+<script>
+const SAMPLES = [
+  "This is CBI crime branch. An arrest warrant is issued against you in a money laundering case. Stay on the video call, do not tell anyone, and transfer the amount to the safe account immediately.",
+  "Dear customer, your SBI account will be blocked today. Update your KYC now: http://sbi-kyc-update.xyz/login",
+  "Rs 2,500.00 debited from A/c XX1234 on 18-Dec-26. Avl bal Rs 10,240.55. Not you? Visit https://www.sbi.co.in"
+];
+const $ = id => document.getElementById(id);
+document.querySelectorAll("[data-sample]").forEach(a => a.addEventListener("click", e => {
+  e.preventDefault(); $("text").value = SAMPLES[a.dataset.sample]; $("sender").value = "";
+}));
+
+function line(parent, tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  el.textContent = text;           // textContent: message text is never treated as HTML
+  parent.appendChild(el);
+  return el;
+}
+
+$("go").addEventListener("click", async () => {
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("go").disabled = true; $("go").textContent = "जाँच हो रही है… · Checking…";
+  try {
+    const res = await fetch("check", {
+      method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({text, sender_number: $("sender").value.trim() || null})
+    });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || "failed");
+    const box = $("result");
+    box.dataset.level = r.level;
+    $("label-hi").textContent = r.label_hi;
+    $("label-en").textContent = r.label_en;
+    const list = $("reasons"); list.replaceChildren();
+    r.reasons.forEach(reason => {
+      const li = document.createElement("li");
+      line(li, "span", "", reason.hi);
+      line(li, "span", "en", reason.en);
+      if (reason.quote) line(li, "span", "quote", "“" + reason.quote + "”");
+      list.appendChild(li);
+    });
+    $("truth").textContent = r.truth_hi || "";
+    $("advice-hi").textContent = r.advice_hi;
+    $("advice-en").textContent = r.advice_en;
+    const audio = $("audio");
+    if (r.audio_url) { audio.src = r.audio_url; audio.hidden = false; } else { audio.hidden = true; }
+    $("meta").textContent = r.seconds + " s" + (r.used_model ? "" : " · keyword rules only");
+    box.hidden = false;
+    box.scrollIntoView({behavior: "smooth", block: "nearest"});
+  } catch (err) {
+    alert("जाँच नहीं हो पाई। फिर कोशिश कीजिए। · Could not check. Please try again.");
+  } finally {
+    $("go").disabled = false; $("go").textContent = "जाँचिए · Check";
+  }
+});
+</script>
+</body>
+</html>
