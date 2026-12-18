@@ -1,0 +1,9 @@
+[project]
+name = "ek-minute"
+version = "0.1.0"
+description = "A one-minute second opinion, in Hindi, for a suspicious call or message."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
